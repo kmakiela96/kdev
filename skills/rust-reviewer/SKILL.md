@@ -48,7 +48,7 @@ Goal: low complexity per function, flow expressed as data and expressions.
 - Early-return validation ladders: prefer parse-don't-validate into a type once.
 
 ### Correctness
-- Illegal states representable: two fields that must agree, `Option` pairs that are both-or-neither, empty `Vec` that must not be empty (newtype or `(T, Vec<T>)`), stringly-typed enums.
+- Illegal states representable: two fields that must agree, `Option` pairs that are both-or-neither, empty `Vec` that must not be empty (newtype or `(T, Vec<T>)`), stringly-typed enums. Also the sibling-discriminant smell (see "Make illegal states unrepresentable" below): an `Option<T>` field whose presence depends on another field's value. Hunt for it deliberately, it is easy to read past.
 - Success that hides failure: `unwrap_or_default()`, `.ok()`, `let _ =`, `if let Ok(..)` that drops the `Err`, broad error mapping that turns every failure into "not found"/"already done".
 - Panics in non-test code: `unwrap`, `expect`, `[i]` indexing, slicing, integer `as` casts, arithmetic overflow, `unreachable!`/`todo!`/`unimplemented!`, `RefCell` double borrow. Require `?`, `get`, `try_from`, `checked_*`/`saturating_*`.
 - Error handling: `Box<dyn Error>`/`anyhow` in library code (use a `thiserror` enum), errors flattened to `String`, lost source (`map_err(|_| ...)` without `#[source]`/`#[from]`), one failure logged several times.
@@ -68,6 +68,74 @@ Goal: low complexity per function, flow expressed as data and expressions.
 - Public surface wider than needed: use `pub(crate)`/`pub(super)`; derive only needed traits.
 - Lifetimes: unnecessary `'static` bounds, `String` fields where `&'a str` fits, overly clever lifetime gymnastics where ownership at a boundary is cleaner (but see cloning rules).
 - Partial functions are covered above under panics.
+
+### Make illegal states unrepresentable (ADT fidelity)
+Types must mirror the domain: a field exists only in the variants where it has meaning. Hunt for this smell in every added/changed struct, command, DTO, and domain record.
+
+**Detect (any one is a finding):**
+- `Option<T>` field whose `None`/`Some` is determined by a sibling enum/bool/kind field (`role`, `kind`, `scope`, `type`, `is_*`). Doc comments like "`None` for X", "only set when Y", "required if Z" confirm it.
+- A struct holding a discriminant next to `Option` fields that are really per-variant payload.
+- Validation code that rejects a combination the type allows: `match (kind, opt)` with `_ => Err(..)`, "X requires Y" / "X must not have Y" errors, `let Some(..) = self.field else { return Err/unreachable }`, and tests named `*_with_*_is_validation_error` / `*_without_*_is_rejected`. Each such check is a runtime patch for a missing type.
+- The same `Option` re-checked in several functions (`x.field() == Some(..)`, `.is_some()`, `unwrap_or`), or a getter that flattens an enum back to `Option`. The flattening getter throws away the exhaustiveness the enum gave.
+- Several `Option` fields that are all-`Some` or all-`None` together; `bool` + `Option<T>` pairs.
+- The same domain fact modelled twice with different shapes: an enum in one place and `kind + Option<T>` in another. Ask to reuse the enum.
+- Wire/DB shape leaking into the domain: nullable column or JSON field mapped 1:1 into a domain struct. Convert at the edge (`TryFrom<Row>`) into the ADT.
+
+**Propose:** always show a concrete rewrite, not just the complaint.
+- Name variants after the domain and list which fields each carries. Shared fields stay in the outer struct; variant-specific ones move into the variant.
+- Show which checks collapse: `Option` unwrapping, "requires"/"must not have" errors, and their tests disappear because the state cannot be built.
+- Parse once at the boundary: `TryFrom<(Kind, Option<T>)>` or `TryFrom<Row>` returns `Err` on an inconsistent pair. That conversion is the only place the invalid combination is detected, and the only place it is tested.
+- If a request DTO must stay flat for serde, keep it flat at the edge only and convert in the use case; do not pass the flat shape inward.
+- Prefer an existing enum over a new one.
+- Do not over-apply: `Option` is fine when absence is independent of any other field (e.g. `last_login_at`). State the independence when you accept one.
+- Severity: if the combination is security-relevant (authz, tenancy, money), list it under must-fix.
+
+**Example (illustration only; imagine a multi-tenant app with a global admin role and per-tenant roles; names are not rules):**
+
+Wrong design: the role decides whether `tenant_id` exists, so the type allows `Admin` with a tenant and `Member` without one.
+```rust
+enum Role { Admin, Member }
+
+struct Session {
+    user_id: UserId,
+    role: Role,
+    tenant_id: Option<TenantId>, // None for Admin, Some for Member
+}
+
+fn tenant_of(s: &Session) -> Result<TenantId, Error> {
+    s.tenant_id.ok_or(Error::Validation("member needs tenant".into())) // runtime patch
+}
+// plus a test: admin_with_tenant_is_validation_error
+```
+
+Right design: each variant carries exactly its data.
+```rust
+enum Principal {
+    Admin,
+    Member { tenant: TenantId },
+}
+
+struct Session { user_id: UserId, principal: Principal }
+
+impl TryFrom<(Role, Option<TenantId>)> for Principal {
+    type Error = Error; // the only place the bad pair is rejected
+    fn try_from((role, tenant): (Role, Option<TenantId>)) -> Result<Self, Error> {
+        match (role, tenant) {
+            (Role::Admin, None) => Ok(Self::Admin),
+            (Role::Member, Some(tenant)) => Ok(Self::Member { tenant }),
+            _ => Err(Error::Validation("role/tenant mismatch".into())),
+        }
+    }
+}
+
+fn can_edit(p: &Principal, target: TenantId) -> bool {
+    match p {
+        Principal::Admin => true,
+        Principal::Member { tenant } => *tenant == target,
+    }
+}
+```
+Review note for this example: `tenant_of`, the "needs tenant" error and the `admin_with_tenant` test are gone; one boundary test of `TryFrom` replaces them.
 
 ### Async and concurrency (keep it basic; flag only well-known hazards)
 Don't speculate about runtime internals. Flag these only:
@@ -104,14 +172,14 @@ A test is redundant when it only changes the input value but runs the same branc
 - `unwrap()` in tests hiding which step failed (acceptable in tests, but flag when it obscures a failure).
 
 ### Missing scenarios
-For each finding in section 2 and each new branch, check whether a test would catch it. List missing ones: boundary and empty inputs, every enum variant and error variant, overflow/conversion limits, malformed input for each smart constructor, timeouts and cancellation, partial failure in batches, property tests (`proptest`) for parsers and round trips.
+For each finding in section 2 and each new branch, check whether a test would catch it. Tests that assert rejection of an inconsistent field combination are not coverage to keep, they are evidence for the ADT-fidelity finding: after the type fix, replace them with one test of the boundary conversion. List missing ones: boundary and empty inputs, every enum variant and error variant, overflow/conversion limits, malformed input for each smart constructor, timeouts and cancellation, partial failure in batches, property tests (`proptest`) for parsers and round trips.
 
 ## 4. Output format
 
 1. **Correctness risks (must fix)**: numbered, each with impact and suggested fix.
 2. **Clones**: table (location | what is cloned | why unnecessary | replacement), plus accepted clones with the reason.
 3. **Control flow / complexity**: table (function | approx. decision points | problem | suggested restructure).
-4. **Types, traits, design**: bullets.
+4. **Types, traits, design**: bullets. Include a dedicated **ADT fidelity** sub-list: each `Option`/flag-driven-by-discriminant found, the proposed enum with per-variant fields, and which runtime checks/tests it deletes.
 5. **Async** (only if present): bullets, marked "verify" when unsure.
 6. **Tests**: *Redundant* table (test | why), *Wrong/misleading* list, *Missing scenarios* list.
 7. **Verdict**: request changes or approve, naming the blockers.
