@@ -1,1 +1,9 @@
-Never use `grep`, `rg`, or `ripgrep` to search any file in the repository. Never use `awk` or `sed` to search files by pattern. Use the `ck` skill instead. `awk` and `sed` are permitted for text transformation, replacement, and positional extraction (e.g. line ranges).
+## Search tools
+
+- `fff` (`find`, `grep` tools): fuzzy file-path lookup and quick literal content search.
+- `ck` (`ck` skill, `ck_semantic`/`ck_hybrid`/`ck_index` tools): search by concept or intent, or combined semantic + lexical search.
+- `cqs` (`cqs` skill): call-graph questions only — callers, impact analysis, dead code.
+
+## Subagents
+
+Never pass these rules to subagents; they have their own system prompts.

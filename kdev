@@ -2,7 +2,7 @@
 set -euo pipefail
 
 readonly SCRIPT_NAME="kdev"
-readonly VERSION="2.33.2"
+readonly VERSION="2.34.1"
 readonly WORKTREES_DIR=".worktrees"
 
 # ─── Colors ───────────────────────────────────────────────────────────────────
@@ -2731,6 +2731,17 @@ cmd_test() {
   else
     _t_fail "S11 _install_global_agents_md copies to ~/.pi/agent/AGENTS.md"
   fi
+
+  # S9b: reviewer skills ship per-area prompts and the orchestrator references each
+  local _rv
+  for _rv in "scala-reviewer:correctness types effects-and-flow structure tests" \
+             "typescript-reviewer:correctness types effects-and-flow structure tests" \
+             "rust-reviewer:correctness ownership control-flow types adt-fidelity async structure tests"; do
+    _t_check "S9b ${_rv%%:*} prompts exist and are referenced by SKILL.md" bash -c "d='$(_kdev_home)/skills/${_rv%%:*}'; for p in ${_rv#*:}; do [[ -s \$d/prompts/\$p.md ]] && [[ \$(<\$d/SKILL.md) == *prompts/\$p.md* ]] || exit 1; done"
+  done
+
+  # S12b: global-agents.md points to search tools, tells not to pass rules to subagents, has no grep ban
+  _t_check "S12b global-agents.md documents fff/ck/cqs and subagent rule" bash -c "f='$(_kdev_home)/global-agents.md'; [[ -f \$f ]] && [[ \$(<\$f) == *fff* && \$(<\$f) == *ck_semantic* && \$(<\$f) == *cqs* && \$(<\$f) == *subagents* && \$(<\$f) != *ripgrep* ]]"
 
   # S12: _install_global_agents_md is idempotent
   if (
