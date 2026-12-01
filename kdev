@@ -2,7 +2,7 @@
 set -euo pipefail
 
 readonly SCRIPT_NAME="kdev"
-readonly VERSION="2.33.1"
+readonly VERSION="2.33.2"
 readonly WORKTREES_DIR=".worktrees"
 
 # ─── Colors ───────────────────────────────────────────────────────────────────
@@ -84,13 +84,10 @@ _find_repo_root() {
   local toplevel
   toplevel="$(git rev-parse --show-toplevel 2>/dev/null)" || return 1
 
-  local parent_dir parent_name
-  parent_dir="$(dirname "$toplevel")"
-  parent_name="$(basename "$parent_dir")"
-
-  if [[ "$parent_name" == "$WORKTREES_DIR" ]]; then
-    # Inside .worktrees/<name> — repo root is two levels up
-    dirname "$parent_dir"
+  # Inside .worktrees/<name> or a nested .worktrees/<group>/<name>: the repo
+  # root is everything before the first /.worktrees/ segment.
+  if [[ "$toplevel" == */"$WORKTREES_DIR"/* ]]; then
+    echo "${toplevel%%/"$WORKTREES_DIR"/*}"
   else
     echo "$toplevel"
   fi
@@ -410,9 +407,7 @@ _completions_worktrees() {
   cat <<'SH'
   local _root
   _root="$(git rev-parse --show-toplevel 2>/dev/null)" || return 0
-  local _parent_name
-  _parent_name="$(basename "$(dirname "$_root")")"
-  [[ "$_parent_name" == ".worktrees" ]] && _root="$(dirname "$(dirname "$_root")")"
+  [[ "$_root" == */.worktrees/* ]] && _root="${_root%%/.worktrees/*}"
   local _wt_base="$_root/.worktrees"
   [[ -d "$_wt_base" ]] || return 0
   find "$_wt_base" -maxdepth 4 -name .git -prune 2>/dev/null |
@@ -2273,6 +2268,18 @@ cmd_test() {
     _t_pass "L7 completions list nested worktree by full name"
   else
     _t_fail "L7 completions list nested worktree by full name"
+  fi
+
+  # L8: from inside a nested worktree, root detection and completions still
+  # resolve the main repo
+  local l8_root l8_comp
+  l8_root="$(cd "$dev_repo/$WORKTREES_DIR/grp/nested-wt" && _find_repo_root)"
+  l8_comp="$(cd "$dev_repo/$WORKTREES_DIR/grp/nested-wt" && bash -c "f() { $(_completions_worktrees); }; f" 2>&1)"
+  if [[ "$l8_root" == "$(cd "$dev_repo" && pwd -P)" || "$l8_root" == "$dev_repo" ]] \
+     && echo "$l8_comp" | grep -qx "grp/nested-wt"; then
+    _t_pass "L8 root detection and completions work from inside a nested worktree"
+  else
+    _t_fail "L8 root detection and completions work from inside a nested worktree"
   fi
 
   # ─── X — Delete command ──────────────────────────────────────────────
