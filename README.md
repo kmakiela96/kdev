@@ -100,7 +100,7 @@ Installs (idempotent — safe to re-run):
 
 | Tool              | Method                       |
 |-------------------|------------------------------|
-| Alacritty         | `brew install --cask`        |
+| Alacritty         | built from source (rustup + `git clone` + `make app`) |
 | tmux              | `brew install`               |
 | Neovim            | `brew install`               |
 | lazygit           | `brew install`               |

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 readonly SCRIPT_NAME="kdev"
-readonly VERSION="2.32.0"
+readonly VERSION="2.33.0"
 readonly WORKTREES_DIR=".worktrees"
 
 # ─── Colors ───────────────────────────────────────────────────────────────────
@@ -578,15 +578,46 @@ _install_brew_formula() {
   info "$name installed"
 }
 
-_install_brew_cask() {
-  local name="$1" binary="${2:-$1}"
-  if command -v "$binary" &>/dev/null; then
-    dim "  [installed]  $name"
+_alacritty_installed() {
+  command -v alacritty &>/dev/null || [[ -d /Applications/Alacritty.app ]]
+}
+
+_install_rustup() {
+  if command -v cargo &>/dev/null; then
+    dim "  [installed]  rust (cargo)"
     return 0
   fi
-  step "Installing ${CYAN}${name}${RESET} (cask)..."
-  brew install --cask "$name"
-  info "$name installed"
+  step "Installing ${CYAN}rustup${RESET}..."
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+  # shellcheck disable=SC1091
+  [[ -f "$HOME/.cargo/env" ]] && source "$HOME/.cargo/env"
+  info "rustup installed"
+}
+
+# The Homebrew cask was removed, so build the macOS app from upstream source.
+_install_alacritty_from_source() {
+  if _alacritty_installed; then
+    dim "  [installed]  alacritty"
+    return 0
+  fi
+  _install_rustup
+  # shellcheck disable=SC1091
+  [[ -f "$HOME/.cargo/env" ]] && source "$HOME/.cargo/env"
+  command -v cargo &>/dev/null || { _err "cargo not found after rustup install"; return 1; }
+  _install_brew_formula cmake
+
+  local src
+  src="$(mktemp -d)/alacritty"
+  step "Cloning ${CYAN}alacritty${RESET}..."
+  git clone --depth 1 https://github.com/alacritty/alacritty.git "$src" || { _err "alacritty clone failed"; return 1; }
+  step "Building ${CYAN}alacritty${RESET} (make app)..."
+  (cd "$src" && make app) || { _err "alacritty build failed"; return 1; }
+  rm -rf /Applications/Alacritty.app
+  cp -R "$src/target/release/osx/Alacritty.app" /Applications/ || { _err "copy to /Applications failed"; return 1; }
+  mkdir -p "$HOME/.local/bin"
+  ln -sf /Applications/Alacritty.app/Contents/MacOS/alacritty "$HOME/.local/bin/alacritty"
+  rm -rf "$(dirname "$src")"
+  info "alacritty installed"
 }
 
 _install_brew_tap_formula() {
@@ -1013,7 +1044,7 @@ cmd_setup() {
   if $plan_only; then
     echo -e "${BOLD}Tools:${RESET}"
     local tools=(
-      "alacritty:alacritty:cask"
+      "alacritty:alacritty:source(rustup + git clone)"
       "tmux:tmux:formula"
       "neovim:nvim:formula"
       "lazygit:lazygit:formula"
@@ -1034,7 +1065,7 @@ cmd_setup() {
     for entry in "${tools[@]}"; do
       name="${entry%%:*}"; entry="${entry#*:}"
       binary="${entry%%:*}"; kind="${entry#*:}"
-      if command -v "$binary" &>/dev/null; then
+      if command -v "$binary" &>/dev/null || { [[ "$name" == alacritty ]] && _alacritty_installed; }; then
         echo -e "  ${DIM}[installed]${RESET}       $name"
       else
         echo -e "  [would install]  $name ($kind)"
@@ -1079,7 +1110,7 @@ cmd_setup() {
   _check_brew
 
   echo -e "${BOLD}Tools:${RESET}"
-  _install_brew_cask alacritty
+  _install_alacritty_from_source || warn "alacritty install failed; continuing"
   _install_brew_formula tmux
   _install_brew_formula neovim nvim
   _install_brew_formula lazygit
@@ -2913,6 +2944,22 @@ cmd_test() {
     _t_pass "S39 treesitter parsers include markdown and markdown_inline"
   else
     _t_fail "S39 treesitter parsers include markdown and markdown_inline"
+  fi
+
+  # S48: alacritty is built from source via rustup + git clone + make app
+  local s48_fn
+  s48_fn="$(declare -f _install_alacritty_from_source _install_rustup)"
+  if [[ "$s48_fn" == *"sh.rustup.rs"* && "$s48_fn" == *"git clone"* && "$s48_fn" == *"make app"* ]]; then
+    _t_pass "S48 alacritty installer uses rustup, git clone and make app"
+  else
+    _t_fail "S48 alacritty installer uses rustup, git clone and make app"
+  fi
+
+  # S49: brew cask helper is gone and setup no longer installs alacritty via brew
+  if ! declare -F _install_brew_cask >/dev/null && [[ "$(declare -f cmd_setup)" != *"--cask"* ]]; then
+    _t_pass "S49 no brew cask install path for alacritty"
+  else
+    _t_fail "S49 no brew cask install path for alacritty"
   fi
 
   # ─── V — Meta ────────────────────────────────────────────────────────

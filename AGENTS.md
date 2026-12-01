@@ -52,7 +52,7 @@ Before every commit:
 4. **tmux helpers** — `_tmux_session_name`, `_tmux_repo_sessions`, `_tmux_find_worktree_session`, `_tmux_next_session_name`, `_tmux_attach_or_switch`
 5. **Config generators** — `_tmux_conf_content`, `_alacritty_conf_content`
 6. **Status predicates** — `_status_*` (read-only), `_plan_line`
-7. **Setup functions** — `_check_brew`, `_install_brew_formula`, `_install_brew_cask`, `_install_pi_agent`, `_write_tmux_conf`, `_write_alacritty_conf`, `_install_lf_config`, `_install_tmux_resurrect`, `_install_skills`, `_install_extensions`, `_install_pi_package`, `_ensure_pi_fff_override`, `_shell_rc_file`, `_install_global_agents_md`
+7. **Setup functions** — `_check_brew`, `_install_brew_formula`, `_install_rustup`, `_install_alacritty_from_source`, `_install_pi_agent`, `_write_tmux_conf`, `_write_alacritty_conf`, `_install_lf_config`, `_install_tmux_resurrect`, `_install_skills`, `_install_extensions`, `_install_pi_package`, `_ensure_pi_fff_override`, `_shell_rc_file`, `_install_global_agents_md`
 8. **Subcommand: setup** — `cmd_setup`
 9. **Layout** — `_setup_dev_layout` (3-pane tmux layout)
 10. **Session launcher** — `_launch_session` (shared by dev and launch)

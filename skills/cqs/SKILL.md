@@ -5,7 +5,6 @@ license: MIT
 compatibility: opencode
 metadata:
   category: code-intelligence
-  complements: ck
 ---
 
 # cqs — Code Intelligence CLI
@@ -25,8 +24,6 @@ Re-index when: files were added outside `watch`, or call graph shows 0 entries.
 ```bash
 ls -dt ../*/. | head -5 && cp -r ../main/.cqs ./.cqs && cqs index
 ```
-
-For finding code by text, pattern, or concept, use `ck` — `cqs` does not search source files.
 
 ## Critical Syntax Rules
 
