@@ -2,7 +2,7 @@
 set -euo pipefail
 
 readonly SCRIPT_NAME="kdev"
-readonly VERSION="2.33.0"
+readonly VERSION="2.33.1"
 readonly WORKTREES_DIR=".worktrees"
 
 # ─── Colors ───────────────────────────────────────────────────────────────────
@@ -165,6 +165,19 @@ _git_fetch_and_check() {
 # (e.g. after the main repo was renamed/moved).
 _git_worktree_valid() {
   git -C "$1" rev-parse --git-dir &>/dev/null
+}
+
+# Print worktree names (paths relative to .worktrees/, so "feat/x" for a
+# nested one) for a repo root. A worktree is any directory holding a .git
+# entry; plain grouping directories like .worktrees/feat/ are not listed.
+_worktree_names() {
+  local base="$1/$WORKTREES_DIR"
+  [[ -d "$base" ]] || return 0
+  find "$base" -maxdepth 4 -name .git -prune 2>/dev/null |
+    while IFS= read -r g; do
+      g="${g%/.git}"
+      printf '%s\n' "${g#"$base"/}"
+    done | sort
 }
 
 # Add an entry to .gitignore if not already present.
@@ -402,10 +415,11 @@ _completions_worktrees() {
   [[ "$_parent_name" == ".worktrees" ]] && _root="$(dirname "$(dirname "$_root")")"
   local _wt_base="$_root/.worktrees"
   [[ -d "$_wt_base" ]] || return 0
-  local d
-  for d in "$_wt_base"/*/; do
-    [[ -d "$d" ]] && printf '%s\n' "$(basename "$d")"
-  done
+  find "$_wt_base" -maxdepth 4 -name .git -prune 2>/dev/null |
+    while IFS= read -r _g; do
+      _g="${_g%/.git}"
+      printf '%s\n' "${_g#"$_wt_base"/}"
+    done | sort
 SH
 }
 
@@ -1513,9 +1527,9 @@ cmd_list() {
   printf "  ${DIM}%-20s %-20s %-10s %-10s${RESET}\n" "────" "──────" "──────" "────"
 
   local dir name branch status window_status
-  for dir in "$wt_base"/*/; do
-    [[ -d "$dir" ]] || continue
-    name="$(basename "$dir")"
+  while IFS= read -r name; do
+    [[ -n "$name" ]] || continue
+    dir="$wt_base/$name"
 
     if ! _git_worktree_valid "$dir"; then
       printf "  %-20s %-20s %-21b %-21b\n" "$name" "?" "${RED}broken${RESET}" "${DIM}none${RESET}"
@@ -1545,7 +1559,7 @@ cmd_list() {
     done
 
     printf "  %-20s %-20s %-21b %-21b\n" "$name" "$branch" "$status" "$window_status"
-  done
+  done < <(_worktree_names "$repo_root")
   echo ""
 }
 
@@ -1616,6 +1630,14 @@ cmd_delete() {
   fi
 
   git -C "$repo_root" worktree prune --quiet 2>/dev/null || true
+
+  # Drop grouping dirs left empty by removing a nested (slash-named) worktree
+  local _grp
+  _grp="$(dirname "$wt_dir")"
+  while [[ "$_grp" != "$repo_root/$WORKTREES_DIR" && "$_grp" == "$repo_root/$WORKTREES_DIR"/* ]]; do
+    rmdir "$_grp" 2>/dev/null || break
+    _grp="$(dirname "$_grp")"
+  done
 
   # Only delete the branch when it matches the worktree name
   if [[ -n "${branch_name:-}" && "$branch_name" == "$name" && "$branch_name" != "HEAD" ]]; then
@@ -2231,6 +2253,28 @@ cmd_test() {
     _t_fail "L5 list shows broken status for invalid worktree"
   fi
 
+  # L6: nested worktree (name with a slash) is listed by full name; plain
+  # grouping directory is not listed as a worktree
+  (cd "$dev_repo" && cmd_dev "grp/nested-wt") &>/dev/null
+  tmux kill-session -t dev-repo 2>/dev/null || true
+  local l6_output
+  l6_output="$(cd "$dev_repo" && cmd_list 2>&1)"
+  if echo "$l6_output" | grep -q "grp/nested-wt" \
+     && ! echo "$l6_output" | grep -Eq "^  grp +"; then
+    _t_pass "L6 list shows nested worktree as grp/nested-wt, not the grouping dir"
+  else
+    _t_fail "L6 list shows nested worktree as grp/nested-wt, not the grouping dir"
+  fi
+
+  # L7: completions offer the full nested name
+  local l7_output
+  l7_output="$(cd "$dev_repo" && bash -c "f() { $(_completions_worktrees); }; f" 2>&1)"
+  if echo "$l7_output" | grep -qx "grp/nested-wt" && ! echo "$l7_output" | grep -qx "grp"; then
+    _t_pass "L7 completions list nested worktree by full name"
+  else
+    _t_fail "L7 completions list nested worktree by full name"
+  fi
+
   # ─── X — Delete command ──────────────────────────────────────────────
   _section "X — Delete command"
 
@@ -2298,6 +2342,16 @@ cmd_test() {
     _t_pass "X6 delete removes broken worktree without --force"
   else
     _t_fail "X6 delete removes broken worktree without --force"
+  fi
+
+  # X7: delete of a nested worktree removes it and its empty grouping dir
+  (cd "$del_repo" && cmd_dev "grp/nested-del") &>/dev/null
+  tmux kill-session -t del-repo 2>/dev/null || true
+  if (cd "$del_repo" && cmd_delete "grp/nested-del") &>/dev/null \
+     && [[ ! -d "$del_repo/$WORKTREES_DIR/grp" ]]; then
+    _t_pass "X7 delete removes nested worktree and empty grouping dir"
+  else
+    _t_fail "X7 delete removes nested worktree and empty grouping dir"
   fi
 
   # ─── T — tmux layout ─────────────────────────────────────────────────
