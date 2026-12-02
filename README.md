@@ -115,6 +115,7 @@ Installs (idempotent — safe to re-run):
 | surfraw           | `brew install`               |
 | pi-coding-agent   | `npm install -g`             |
 | @ff-labs/pi-fff    | `pi install` (pi package)    |
+| kmakiela96/pi-subagent | `pi install` (git pi package) |
 | tmux-resurrect    | `git clone` (plugin)         |
 
 Environment configured:
@@ -365,6 +366,7 @@ in the script to make changes persist across `setup` re-runs.
 |-----------|--------|------|
 | ck-pi-extension | local (`extensions/`) | Semantic + hybrid code search via ck embeddings |
 | @ff-labs/pi-fff | npm (pi package) | Fuzzy file/content search, frecency-ranked, git-aware |
+| kmakiela96/pi-subagent | git (pi package) | Subagent delegation for pi |
 
 fff runs in **override mode** (`PI_FFF_MODE=override`) — it replaces pi's
 built-in `grep` and `find` tools entirely with faster, smarter versions.
