@@ -2,7 +2,7 @@
 set -euo pipefail
 
 readonly SCRIPT_NAME="kdev"
-readonly VERSION="2.34.3"
+readonly VERSION="2.35.0"
 readonly WORKTREES_DIR=".worktrees"
 
 readonly TMUX_CONF_REL=".config/tmux/tmux.conf"
@@ -2277,7 +2277,7 @@ cmd_test() {
   _t_check "S8 _install_skills copies skills to ~/.agents/skills/" \
     eval '(for s8_skill in ck cqs caveman monk; do [[ -f "$s8_dest/$s8_skill/SKILL.md" ]] || exit 1; done)'
   local s9_row
-  for s9_row in "S9a:scala-reviewer" "S9b:typescript-reviewer" "S9c:rust-reviewer"; do
+  for s9_row in "S9a:scala-reviewer" "S9b:typescript-reviewer" "S9c:rust-reviewer" "S9g:dart-reviewer"; do
     _t_check "${s9_row%%:*} _install_skills installs ${s9_row#*:}" test -f "$s8_dest/${s9_row#*:}/SKILL.md"
   done
   _t_check "S9 _install_skills is idempotent" _t_in_home s8_home _install_skills
@@ -2285,7 +2285,8 @@ cmd_test() {
   local _rv _rv_name
   for _rv in "S9d:scala-reviewer:correctness types effects-and-flow structure tests" \
              "S9e:typescript-reviewer:correctness types effects-and-flow structure tests" \
-             "S9f:rust-reviewer:correctness ownership control-flow types adt-fidelity async structure tests"; do
+             "S9f:rust-reviewer:correctness ownership control-flow types adt-fidelity async structure tests" \
+             "S9h:dart-reviewer:correctness types adt-fidelity effects-and-flow structure tests"; do
     _rv_name="${_rv#*:}"; _rv_name="${_rv_name%%:*}"
     _t_check "${_rv%%:*} ${_rv_name} prompts exist and are referenced by SKILL.md" bash -c "d='$(_kdev_home)/skills/${_rv_name}'; for p in ${_rv##*:}; do [[ -s \$d/prompts/\$p.md ]] && [[ \$(<\$d/SKILL.md) == *prompts/\$p.md* ]] || exit 1; done"
   done
