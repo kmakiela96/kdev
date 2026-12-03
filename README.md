@@ -9,7 +9,7 @@
 ╚═╝  ╚═╝╚═════╝ ╚══════╝  ╚═══╝
 ```
 
-**A dumb vibe coded keyboard-driven terminal dev environment on macOS.**
+**A keyboard-driven terminal dev environment on macOS.**
 
 One command sets up Alacritty + tmux + Neovim + lazygit + lf. Another command
 creates a git worktree with a 3-pane tmux layout — pi coding agent, lazygit,
