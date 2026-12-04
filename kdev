@@ -2,7 +2,7 @@
 set -euo pipefail
 
 readonly SCRIPT_NAME="kdev"
-readonly VERSION="2.36.1"
+readonly VERSION="2.36.2"
 readonly WORKTREES_DIR=".worktrees"
 
 readonly TMUX_CONF_REL=".config/tmux/tmux.conf"
@@ -847,7 +847,16 @@ _status_pi_fff_override() {
   else echo "append"; fi
 }
 
+# True when settings.json lists a local checkout of pi-subagent(s); installing
+# the git copy too would register the same tools twice and break pi startup.
+_pi_subagent_local() {
+  local f="$HOME/.pi/agent/settings.json"
+  [[ -f "$f" ]] || return 1
+  grep -E '"[^"]*pi-subagents?/?"' "$f" | grep -qvE '"(git:|npm:|https?:|ssh:)'
+}
+
 _status_pi_package() {
+  if [[ "$1" == "$PI_SUBAGENT_PKG" ]] && _pi_subagent_local; then echo "installed"; return 0; fi
   command -v pi &>/dev/null || { echo "install"; return 0; }
   pi list 2>/dev/null | grep -qF "${1#git:github.com/}" && echo "installed" || echo "install"
 }
@@ -2316,6 +2325,8 @@ cmd_test() {
   _t_check "S19 _ensure_pi_fff_override adds PI_FFF_MODE to shell rc" _t_in_home s19_home \
     eval 'export SHELL=/bin/zsh; touch "$HOME/.zshrc"; _ensure_pi_fff_override; grep -qF "PI_FFF_MODE=override" "$HOME/.zshrc"'
   _t_grep "S20b setup --plan lists pi-subagent package" "kmakiela96/pi-subagent" "$0" setup --plan
+  _t_check "S20c local pi-subagents checkout suppresses git pi-subagent install" _t_in_home s20c_home \
+    eval 'mkdir -p "$HOME/.pi/agent"; echo "{\"packages\":[\"../../os-stuff/pi-subagents\",\"git:github.com/kmakiela96/pi-subagent\"]}" > "$HOME/.pi/agent/settings.json"; [[ "$(_status_pi_package "$PI_SUBAGENT_PKG")" == installed ]]'
   _t_check "S20 _ensure_pi_fff_override is idempotent" _t_in_home s19_home \
     eval 'export SHELL=/bin/zsh; _ensure_pi_fff_override; [[ $(grep -c "PI_FFF_MODE" "$HOME/.zshrc") -eq 1 ]]'
   _t_check "S21 _shell_rc_file detects bash" _t_in_home s21_home \
