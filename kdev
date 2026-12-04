@@ -2,7 +2,7 @@
 set -euo pipefail
 
 readonly SCRIPT_NAME="kdev"
-readonly VERSION="2.36.0"
+readonly VERSION="2.36.1"
 readonly WORKTREES_DIR=".worktrees"
 
 readonly TMUX_CONF_REL=".config/tmux/tmux.conf"
@@ -2299,6 +2299,7 @@ cmd_test() {
   _t_in_home s11_home _install_global_agents_md || true
   _t_check "S11 _install_global_agents_md copies to ~/.pi/agent/AGENTS.md" test -f "$TMPBASE/s11_home/.pi/agent/AGENTS.md"
   _t_check "S12b global-agents.md documents fff/ck/cqs and subagent rule" bash -c "f='$(_kdev_home)/global-agents.md'; [[ -f \$f ]] && [[ \$(<\$f) == *fff* && \$(<\$f) == *ck_semantic* && \$(<\$f) == *cqs* && \$(<\$f) == *subagents* && \$(<\$f) != *ripgrep* ]]"
+  _t_check "S12c global-agents.md tells main agent to abort when subagent is blocked" bash -c "grep -qi 'abort the task' '$(_kdev_home)/global-agents.md'"
   _t_check "S12 _install_global_agents_md is idempotent" _t_in_home s11_home _install_global_agents_md
 
   local s14_conf="$TMPBASE/s14_home/.config/lazygit/config.yml"

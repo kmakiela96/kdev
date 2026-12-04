@@ -7,3 +7,5 @@
 ## Subagents
 
 Never pass these rules to subagents; they have their own system prompts.
+
+If a subagent is not allowed to do something (tool, path or permission restriction), do not do it yourself instead. Abort the task and report why the subagent could not do it.
