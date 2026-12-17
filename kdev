@@ -2,7 +2,7 @@
 set -euo pipefail
 
 readonly SCRIPT_NAME="kdev"
-readonly VERSION="2.36.2"
+readonly VERSION="2.37.0"
 readonly WORKTREES_DIR=".worktrees"
 
 readonly TMUX_CONF_REL=".config/tmux/tmux.conf"
@@ -2291,8 +2291,12 @@ cmd_test() {
   _t_check "S8 _install_skills copies skills to ~/.agents/skills/" \
     eval '(for s8_skill in ck cqs caveman monk; do [[ -f "$s8_dest/$s8_skill/SKILL.md" ]] || exit 1; done)'
   local s9_row
-  for s9_row in "S9a:scala-reviewer" "S9b:typescript-reviewer" "S9c:rust-reviewer" "S9g:dart-reviewer"; do
+  for s9_row in "S9a:scala-reviewer" "S9b:typescript-reviewer" "S9c:rust-reviewer" "S9g:dart-reviewer" "S9i:rust-writer" "S9j:scala-writer" "S9k:typescript-writer" "S9l:dart-writer"; do
     _t_check "${s9_row%%:*} _install_skills installs ${s9_row#*:}" test -f "$s8_dest/${s9_row#*:}/SKILL.md"
+  done
+  local s9_w
+  for s9_w in rust scala typescript dart; do
+    _t_check "S9m ${s9_w}-writer SKILL.md has frontmatter name and a self-check" bash -c "f='$(_kdev_home)/skills/${s9_w}-writer/SKILL.md'; [[ \$(<\$f) == *'name: ${s9_w}-writer'* && \$(<\$f) == *'Self-check before finishing'* && \$(<\$f) == *'## Tests'* ]]"
   done
   _t_check "S9 _install_skills is idempotent" _t_in_home s8_home _install_skills
 
