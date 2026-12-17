@@ -30,6 +30,7 @@ Call the `subagent` tool once with `tasks`, one per row, agent `recon` (read-onl
 | `prompts/correctness.md` | correctness |
 | `prompts/ownership.md` | clones, borrow-checker appeasement, hot-path allocation |
 | `prompts/control-flow.md` | control flow and cyclomatic complexity |
+| `prompts/readability_validation.md` | validation rules and error accumulation: rule tables, stringly-typed fields, duplicated helpers |
 | `prompts/types.md` | types and traits |
 | `prompts/adt-fidelity.md` | ADT fidelity: Option/flag fields driven by a discriminant |
 | `prompts/async.md` | async and concurrency (only if the diff has async code) |
@@ -59,8 +60,9 @@ After the first wave returns, run one `recon` task with `prompts/tests.md`, same
   1. **Correctness risks (must fix)**: numbered, impact and suggested fix each.
   2. **Clones**: table (location | what is cloned | why unnecessary | replacement), plus accepted clones with the reason.
   3. **Control flow / complexity**: table (function | approx. decision points | problem | suggested restructure).
-  4. **Types, traits, design**: bullets. Include **Borrow-checker appeasement** (clone-before-loop count, `mem::take` checkouts and what runs in between, god-object size and `impl` block count, proposed disjoint sub-structs), **Hot-path allocation**, and a dedicated **ADT fidelity** sub-list: each discriminant-driven `Option`/flag, the proposed enum with per-variant fields, and which runtime checks/tests it deletes.
-  5. **Async** (only if present): bullets, marked "verify" when unsure.
-  6. **Tests**: *Redundant* table (test | why), *Wrong/misleading* list, *Missing scenarios* list.
-  7. **Verdict**: request changes or approve, naming the blockers.
+  4. **Validation readability**: bullets (rule tables with proposed enum or `if` rewrite, duplicated helpers with the shared home, stringly-typed fields).
+  5. **Types, traits, design**: bullets. Include **Borrow-checker appeasement** (clone-before-loop count, `mem::take` checkouts and what runs in between, god-object size and `impl` block count, proposed disjoint sub-structs), **Hot-path allocation**, and a dedicated **ADT fidelity** sub-list: each discriminant-driven `Option`/flag, the proposed enum with per-variant fields, and which runtime checks/tests it deletes.
+  6. **Async** (only if present): bullets, marked "verify" when unsure.
+  7. **Tests**: *Redundant* table (test | why), *Wrong/misleading* list, *Missing scenarios* list.
+  8. **Verdict**: request changes or approve, naming the blockers.
 Don't change code during the review. If the user then asks for fixes, apply them, then run `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, and the affected tests (`cargo test`).
